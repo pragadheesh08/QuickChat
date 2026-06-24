@@ -2,6 +2,8 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from quickchat.api.v1.auth import router as v1auth
+
 app = FastAPI()
 
 # Allow React app to access FastAPI
@@ -14,6 +16,4 @@ app.add_middleware(
 )
 
 
-@app.get("/api/message")
-def get_message():
-    return {"message": "Hello from FastAPI"}
+app.include_router(v1auth)
