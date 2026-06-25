@@ -1,4 +1,5 @@
 from sqlalchemy.ext.asyncio import (
+    AsyncAttrs,
     async_sessionmaker,
     create_async_engine,
 )
@@ -17,7 +18,7 @@ AsyncSessionLocal = async_sessionmaker(
 )
 
 
-class Base(DeclarativeBase):
+class Base(AsyncAttrs, DeclarativeBase):
     pass
 
 
