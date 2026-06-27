@@ -36,7 +36,11 @@ async def create_conversation(
     except ValueError:
         raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
-    return ConversationResponse(id=conversation.id, title=conversation.title)
+    return ConversationResponse(
+        id=conversation.id,
+        title=conversation.title,
+        to_uid=conversation.to_user,
+    )
 
 
 @router.get("/", response_model=list[ConversationResponse])
@@ -45,7 +49,18 @@ async def list_conversations(
     limit: int = 100,
     current_user=Depends(get_current_user),
 ):
-    return await get_conversation_from_current(current_user)
+    chats = await get_conversation_from_current(current_user, skip, limit)
+
+    return [
+        ConversationResponse.model_validate(
+            {
+                "id": chat.id,
+                "title": chat.title,
+                "to_uid": chat.to_user,
+            }
+        )
+        for chat in chats
+    ]
 
 
 @router.get(
@@ -67,6 +82,7 @@ async def get_conversation(
     return ConversationResponse(
         id=conversation.id,
         title=conversation.title,
+        to_uid=conversation.to_user,
     )
 
 

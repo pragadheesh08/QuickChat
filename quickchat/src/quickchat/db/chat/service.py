@@ -82,13 +82,22 @@ async def send_message(conversation: Conversation, content):
 async def get_messages(conversation: Conversation, limit=0, skip=0):
     async with AsyncSessionLocal() as db:
         if conversation.twin_id:
-            return await db_get_messages_from_conversations(
+            msgs = await db_get_messages_from_conversations(
                 db, conversation.id, conversation.twin_id, skip=skip, limit=limit
             )
+
         else:
-            return await db_get_messages_from_conversations(
+            msgs = await db_get_messages_from_conversations(
                 db, conversation.id, skip=skip, limit=limit
             )
+
+        if not msgs:
+            return []
+
+        for msg in msgs:
+            await msg.awaitable_attrs.conversation
+
+        return msgs
 
 
 async def delete_message_in_conversation(conversationID: str, messageID: str):

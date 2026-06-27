@@ -1,24 +1,29 @@
 import { useEffect, useState } from "react";
-import { useAuth } from "../components/AuthContext";
 import { useNavigate } from "react-router-dom";
 
+import { authLogin } from "../services/auth";
 
 function LoginScreen() {
-  let { authManager } = useAuth();
   const navigate = useNavigate();
 
   let [email, setEmail] = useState("");
   let [password, setPassword] = useState("");
   let [login, setLogin] = useState(false);
   let [showPassword, setShowPassword] = useState(false);
+  let [error, setError] = useState("")
 
   useEffect(() => {
     async function loginFn() {
       if (!login) {
+        return;
       }
       try {
-        if (await authManager.login(email, password)) {
+        const err = await authLogin(email, password);
+        if (!err) {
           navigate('/home');
+        } else {
+          console.log("login failed, " + err);
+          setError(err);
         }
       } finally {
         login = false;
@@ -37,7 +42,7 @@ function LoginScreen() {
           Sign in to your account
         </p>
 
-        <form className="mt-8 space-y-5" onSubmit={(e) => { e.preventDefault(); setLogin(true) }}>
+        <form className="mt-8 space-y-5" onSubmit={(e) => { e.preventDefault(); setLogin(true); }}>
           {/* Email */}
           <div>
             <label className="block text-gray-700 mb-2">Email</label>
@@ -74,8 +79,8 @@ function LoginScreen() {
           </div>
 
           {/* Remember Me */}
-          <div className="flex justify-between items-center text-sm">
-
+          <div className={`flex justify-between items-center text-sm ${!error ? "bg-red" : ""}`}>
+            {error}
           </div>
 
           {/* Login Button */}

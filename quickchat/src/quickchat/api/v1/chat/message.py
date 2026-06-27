@@ -32,7 +32,7 @@ async def create_message(
             "id": msg.id,
             "content": msg.content,
             "created_at": msg.time,
-            "from_uid": (await msg.awaitable_attrs.conversation).from_user,
+            "from_uid": conversation.from_user,
         }
     )
 
@@ -60,7 +60,7 @@ async def list_messages(
                 "id": msg.id,
                 "content": msg.content,
                 "created_at": msg.time,
-                "from_uid": (await msg.awaitable_attrs.conversation).from_user,
+                "from_uid": msg.conversation.from_user,
             }
         )
         for msg in msgs

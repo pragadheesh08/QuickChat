@@ -189,6 +189,7 @@ async def getUserInfo(userId: str):
             "id": user.id,
             "email": user.email,
             "full_name": user.full_name,
+            "last_active": user.last_active,
         }
     )
 
