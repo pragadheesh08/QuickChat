@@ -24,6 +24,9 @@ export async function getChatMessages(authManager: AuthManager, chatID: string) 
 }
 
 export async function sendMessage(authManager: AuthManager, chatID: string, content: string) {
+    if (chatID == '') {
+        return
+    }
     const response = await authManager.post(`v1/chat/${chatID}/messages`, {
         "content": content
     });
