@@ -1,0 +1,1 @@
+uvicorn quickchat.main:app --reload
