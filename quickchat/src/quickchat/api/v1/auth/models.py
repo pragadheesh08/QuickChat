@@ -1,3 +1,4 @@
+from datetime import datetime
 from typing import Optional
 
 from pydantic import BaseModel, EmailStr
@@ -24,3 +25,4 @@ class UserResponse(BaseModel):
     id: str
     email: str
     full_name: Optional[str]
+    last_active: datetime

@@ -1,15 +1,34 @@
-from fastapi import APIRouter, Depends, HTTPException, status
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi import APIRouter, Cookie, Depends, HTTPException, Response, status
 
-from quickchat.api.v1.auth.models import LoginRequest, RegisterRequest, TokenResponse, UserResponse
+from quickchat.api.v1.auth.models import (
+    LoginRequest,
+    RegisterRequest,
+    TokenResponse,
+    UserResponse,
+)
 from quickchat.api.v1.auth.token import TokenManager
 from quickchat.db.auth.passwd import hash_password, verify_password
-from quickchat.db.auth.user import db_create_user, db_get_user_by_email, db_get_user_by_id
+from quickchat.db.auth.service import get_user_from_id
+from quickchat.db.auth.user import (
+    db_create_user,
+    db_get_user_by_email,
+    db_set_last_active,
+)
 from quickchat.db.base import AsyncSessionLocal
 
 router = APIRouter(prefix="/v1/auth")
 tokenManager = TokenManager()
-security = HTTPBearer()
+
+
+def setTokensCookie(response: Response, tokens: TokenResponse):
+    response.set_cookie(
+        key="tokens",
+        value=tokens.model_dump_json(),
+        httponly=True,
+        secure=False,  # True in production (HTTPS)
+        samesite="lax",
+        max_age=3600,
+    )
 
 
 @router.post(
@@ -37,17 +56,14 @@ async def register(payload: RegisterRequest):
         )
 
         return UserResponse(
-            id=user.id,
-            email=user.email,
-            full_name=user.full_name,
+            id=user.id, email=user.email, full_name=user.full_name, last_active=user.last_active
         )
 
 
 @router.post(
     "/login",
-    response_model=TokenResponse,
 )
-async def login(payload: LoginRequest):
+async def login(payload: LoginRequest, response: Response):
     async with AsyncSessionLocal() as session:
         user = await db_get_user_by_email(session, payload.email)
 
@@ -70,18 +86,35 @@ async def login(payload: LoginRequest):
 
     access_token, refresh_token = tokenManager.create_token_pair(user.id)
 
-    return TokenResponse(
+    tokens = TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token,
     )
 
+    response.set_cookie(
+        key="tokens",
+        value=tokens.model_dump_json(),
+        httponly=True,
+        secure=False,
+        samesite="lax",
+        max_age=3600,
+    )
 
-@router.post(
-    "/refresh",
-    response_model=TokenResponse,
-)
-async def refresh_token(refresh_token: str):
+    async with AsyncSessionLocal() as session:
+        await db_set_last_active(session, user.id)
+
+    return {
+        "result": "success",
+        "user_id": user.id,
+    }
+
+
+async def refresh_token(response: Response, tokens: str = Cookie(None)):
+    if not tokens:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED)
+
     try:
+        refresh_token = TokenResponse.model_validate(tokens).refresh_token
         access_token, refresh_token_new = tokenManager.renew_token(refresh_token)
     except ValueError as e:
         raise HTTPException(
@@ -89,29 +122,45 @@ async def refresh_token(refresh_token: str):
             detail=e.args,
         )
 
-    return TokenResponse(
+    new_tokens = TokenResponse(
         access_token=access_token,
         refresh_token=refresh_token_new,
     )
 
+    setTokensCookie(response, new_tokens)
+    return new_tokens
+
+
+async def get_user_from_token(access_token):
+    if tokenManager.validate_token(access_token):
+        token_dict = tokenManager.decode_token(access_token)
+
+        return await get_user_from_id(token_dict["sub"])
+
 
 async def get_current_user(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    response: Response,
+    tokens: str = Cookie(None),
 ):
-    token = credentials.credentials
+    if not tokens:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+    tokenResponse = TokenResponse.model_validate_json(tokens)
 
     try:
-        if tokenManager.validate_token(token):
-            token_dict = tokenManager.decode_token(token)
-
-            async with AsyncSessionLocal() as session:
-                user = await db_get_user_by_id(session, token_dict["sub"])
-
+        user = await get_user_from_token(tokenResponse.access_token)
+        if user:
             return user
-        else:
-            raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+
+        await refresh_token(response)
+
+        user = await get_user_from_token(tokenResponse.access_token)
+        if user:
+            return user
+
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+
     except ValueError as e:
-        raise HTTPException(status.HTTP_403_FORBIDDEN, e.args)
+        raise HTTPException(status.HTTP_400_BAD_REQUEST, e.args)
 
 
 @router.get(
@@ -125,13 +174,32 @@ async def me(
         id=current_user.id,
         email=current_user.email,
         full_name=current_user.full_name,
+        last_active=current_user.last_active,
+    )
+
+
+@router.get("/users/{userId}")
+async def getUserInfo(userId: str):
+    user = await get_user_from_id(userId)
+    if not user:
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+
+    return UserResponse.model_validate(
+        {
+            "id": user.id,
+            "email": user.email,
+            "full_name": user.full_name,
+        }
     )
 
 
 async def revoke_current_token(
-    credentials: HTTPAuthorizationCredentials = Depends(security),
+    tokens: str = Cookie(None),
 ):
-    token = credentials.credentials
+    if not tokens:
+        raise HTTPException(status.HTTP_401_UNAUTHORIZED)
+    token = TokenResponse.model_validate_json(tokens).access_token
+
     try:
         tokenManager.revoke_token(token)
     except ValueError as e:

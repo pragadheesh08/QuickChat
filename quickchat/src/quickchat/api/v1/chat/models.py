@@ -1,12 +1,10 @@
 from datetime import datetime
-from typing import Optional
 
 from pydantic import BaseModel, ConfigDict, Field
 
 
 class ConversationCreateRequest(BaseModel):
     title: str
-    from_uid: str
     to_uid: str
     bidirectional: bool = True
 
@@ -21,7 +19,7 @@ class MessageCreateRequest(BaseModel):
 
 class ConversationResponse(BaseModel):
     id: str
-    title: Optional[str]
+    title: str
 
 
 class MessageResponse(BaseModel):

@@ -2,13 +2,7 @@ from fastapi import Depends, HTTPException, status
 
 from quickchat.api.v1.auth import get_current_user
 from quickchat.api.v1.chat.models import MessageCreateRequest, MessageResponse
-from quickchat.db.base import AsyncSessionLocal
-from quickchat.db.chat.message import (
-    db_create_message,
-    db_delete_message_by_id,
-    db_get_messages_from_conversations,
-    get_message_by_id,
-)
+from quickchat.db.chat.service import delete_message_in_conversation, get_messages, send_message
 
 from .auth import get_validated_conversation
 from .chat import router
@@ -30,22 +24,17 @@ async def create_message(
     conversation = await get_validated_conversation(conversation_id, current_user)
     if conversation.from_user != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-    async with AsyncSessionLocal() as db:
-        msg = await db_create_message(
-            db,
-            conversation_id,
-            req.content,
-            conversation.to_user,
-        )
 
-        return MessageResponse.model_validate(
-            {
-                "id": msg.id,
-                "content": msg.content,
-                "created_at": msg.time,
-                "from_uid": (await msg.awaitable_attrs.conversation).from_user,
-            }
-        )
+    msg = await send_message(conversation, req.content)
+
+    return MessageResponse.model_validate(
+        {
+            "id": msg.id,
+            "content": msg.content,
+            "created_at": msg.time,
+            "from_uid": (await msg.awaitable_attrs.conversation).from_user,
+        }
+    )
 
 
 @router.get(
@@ -60,30 +49,22 @@ async def list_messages(
 ):
     conversation = await get_validated_conversation(conversation_id, current_user)
 
-    async with AsyncSessionLocal() as db:
-        if conversation.twin_id:
-            msgs = await db_get_messages_from_conversations(
-                db, conversation.id, conversation.twin_id, skip=skip, limit=limit
-            )
-        else:
-            msgs = await db_get_messages_from_conversations(
-                db, conversation.id, skip=skip, limit=limit
-            )
+    msgs = await get_messages(conversation)
 
-        if not msgs:
-            return []
+    if not msgs:
+        return []
 
-        return [
-            MessageResponse.model_validate(
-                {
-                    "id": msg.id,
-                    "content": msg.content,
-                    "created_at": msg.time,
-                    "from_uid": (await msg.awaitable_attrs.conversation).from_user,
-                }
-            )
-            for msg in msgs
-        ]
+    return [
+        MessageResponse.model_validate(
+            {
+                "id": msg.id,
+                "content": msg.content,
+                "created_at": msg.time,
+                "from_uid": (await msg.awaitable_attrs.conversation).from_user,
+            }
+        )
+        for msg in msgs
+    ]
 
 
 # @router.get(
@@ -109,7 +90,10 @@ async def list_messages(
 #     pass
 
 
-@router.delete("/{conversation_id}/messages/{message_id}")
+@router.delete(
+    "/{conversation_id}/messages/{message_id}",
+    responses={"404": {"description": "message not found in conversation"}},
+)
 async def delete_message(
     conversation_id: str,
     message_id: str,
@@ -120,14 +104,7 @@ async def delete_message(
     if conv.from_user != current_user.id:
         raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
-    async with AsyncSessionLocal() as db:
-        msg = await get_message_by_id(db, message_id)
-        if not msg:
-            raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
+    if not await delete_message_in_conversation(conversation_id, message_id):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
-        if (await msg.awaitable_attrs.conversation).from_user != current_user.id:
-            raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
-
-        await db_delete_message_by_id(db, message_id)
-
-        return {"message": "done"}
+    return {"message": "done"}

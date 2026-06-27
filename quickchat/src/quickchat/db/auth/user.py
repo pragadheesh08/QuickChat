@@ -2,7 +2,7 @@ import uuid
 from datetime import datetime
 from typing import Optional
 
-from sqlalchemy import Boolean, DateTime, String, select
+from sqlalchemy import Boolean, DateTime, String, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column
 
@@ -42,14 +42,14 @@ class User(Base):
 
     created_at: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
+        default=datetime.now(),
         nullable=False,
     )
 
     last_active: Mapped[datetime] = mapped_column(
         DateTime,
-        default=datetime.utcnow,
-        onupdate=datetime.utcnow,
+        default=datetime.now(),
+        onupdate=datetime.now(),
         nullable=False,
     )
 
@@ -99,3 +99,14 @@ async def db_create_user(
     await db.refresh(user)
 
     return user
+
+
+async def db_set_last_active(
+    db: AsyncSession, user_id: str, last_active: Optional[datetime] = None
+) -> None:
+    if not last_active:
+        last_active = datetime.now()
+
+    stmt = update(User).where(User.id == user_id).values(last_active=last_active)
+
+    await db.execute(stmt)
