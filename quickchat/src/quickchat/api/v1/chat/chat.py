@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import Depends, HTTPException, status
 
 from quickchat.api.v1.auth import get_current_user
 from quickchat.api.v1.chat.models import (
@@ -14,8 +14,7 @@ from quickchat.db.chat.service import (
 )
 
 from .auth import get_validated_conversation
-
-router = APIRouter(prefix="/v1/chat")
+from .router import router
 
 
 @router.post(

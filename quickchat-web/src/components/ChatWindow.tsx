@@ -1,6 +1,6 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { getChatMessages, sendMessage } from "../services/chat";
-import { useChatInfo, useUserInfo } from "./ServerState";
+import { useChatInfo, useUserInfo, useWebSocket as useNotify } from "./ServerState";
 
 export default function ChatWindow({
   selectedChat, setSelectedChat
@@ -10,17 +10,61 @@ export default function ChatWindow({
   const { chat_title, chat_recipient, chat_last_time } = useChatInfo(selectedChat);
   const { user_id } = useUserInfo()
 
+  const callbacks = useMemo(() => ({
+    CHAT_MESSAGE_IN: (msg) => {
+
+      const new_msg = {
+        msg_id: msg.id,
+        msg_content: msg.content,
+        msg_created_at: msg.created_at,
+        msg_from_uid: msg.from_uid,
+      }
+      setMsgs([new_msg, ...msgs]);
+    }
+  }), [msgs]);
+
+  const { } = useNotify(callbacks);
+
   useEffect(() => {
     async function getMessages() {
       if (!selectedChat) {
         return
       }
       let msgList = await getChatMessages(selectedChat)
-      console.log(msgList);
       setMsgs(msgList);
     }
     getMessages()
   }, [selectedChat])
+
+  const bottomRef = useRef(null);
+
+  useEffect(() => {
+    bottomRef.current?.scrollIntoView({
+      behavior: "smooth",
+    });
+  }, [msgs]);
+
+
+  async function onSend(e) {
+    e.preventDefault();
+    if (text == "") {
+      return
+    }
+
+    const message = await sendMessage(selectedChat, text);
+    setText("");
+    if (!message) {
+      alert("failed to send!")
+    }
+
+    const new_msg = {
+      msg_id: message['id'],
+      msg_content: message['content'],
+      msg_created_at: message['created_at'],
+      msg_from_uid: message['from_uid'],
+    }
+    setMsgs([new_msg, ...msgs]);
+  }
 
   if (!selectedChat) {
     return <h1>
@@ -72,13 +116,14 @@ export default function ChatWindow({
           )
         }
 
+        <div ref={bottomRef} />
+
       </div>
 
       {/* Input */}
-      <div className="border-t bg-white p-4 justify-bottom">
 
+      <form className="border-t bg-white p-4 justify-bottom" onSubmit={onSend}>
         <div className="flex items-center gap-3 rounded-full border px-4 py-2">
-
           <input
             className="flex-1 outline-none"
             placeholder="Type a message..."
@@ -86,13 +131,12 @@ export default function ChatWindow({
             onChange={(e) => setText(e.target.value)}
           />
 
-          <button className={`rounded-full bg-gray-100 px-5 py-2 text-gray-900 border border-gray-900 hover:bg-gray-200`} onClick={() => { sendMessage(selectedChat, text); setText(""); setSelectedChat(selectedChat) }}>
+          <button className="rounded-full bg-gray-100 px-5 py-2 text-gray-900 border border-gray-900 hover:bg-gray-200">
             Send
           </button>
 
         </div>
-
-      </div>
+      </form>
 
     </div>
   );

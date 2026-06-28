@@ -9,7 +9,17 @@ export default defineConfig({
       "/api": {
         target: "http://localhost:8000",
         changeOrigin: true,
-        rewrite: (path) => path.replace(/api\//, ""),
+        rewrite: (path) => {
+          let actual_path = path.replace(/api\//, "");
+          const segments = actual_path.split("/")
+          const routes = new Set(["auth", "notify", "chat"]);
+
+          if (segments[1] == 'v1' && routes.has(segments[2])) {
+            return actual_path;
+          }
+          return "/notfound";
+        },
+        ws: true,
       }
     }
   }

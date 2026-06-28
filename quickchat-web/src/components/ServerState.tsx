@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { authGetMyInfo, authGetUserInfo } from "../services/auth";
 import { useNavigate } from "react-router-dom";
 import { getAllChats as getChats, getChatInfo, getChatMessages } from "../services/chat";
@@ -25,12 +25,7 @@ export function useUserInfo(user_id = null) {
         user = await authGetMyInfo();
       }
       if (user.user_id == "") {
-        useEffect(() => {
-          async function nav() {
-            await navigate("/");
-          }
-          nav()
-        });
+        await navigate("/")
       }
       setUserinfo(user);
     }
@@ -108,11 +103,64 @@ export function useChats() {
         const info = await getChatInfoFromId(chat.id)
         return info;
       }))
-      console.log(ChatsArray);
       setChats(ChatsArray);
     }
     loadData();
   }, [])
 
   return chats;
+}
+
+
+export function useWebSocket(events: Record<string, (model: any) => void>) {
+  const URL = import.meta.env.VITE_API_URL + "/v1/notify/events";
+  const socketRef = useRef(null);
+  const [connected, setConnected] = useState(false);
+
+  useEffect(() => {
+    const socket = new WebSocket(URL);
+    socketRef.current = socket;
+
+    socket.onopen = () => {
+      const req = JSON.stringify(
+        {
+          subscriptions: Object.keys(events)
+        }
+      )
+      socket.send(req);
+      setConnected(true);
+    };
+
+    socket.onmessage = (event) => {
+
+      // If your server sends JSON:
+      const data = JSON.parse(event.data);
+
+      events[data.type](JSON.parse(data.content));
+
+      socket.send(JSON.stringify(
+        {
+          ack: true
+        }
+      ));
+
+    };
+
+    socket.onerror = (error) => {
+      console.error("WebSocket error:", error);
+    };
+
+    socket.onclose = () => {
+      console.log("Disconnected from socket");
+      setConnected(false);
+    };
+
+    return () => {
+      socket.close();
+    };
+  }, [events]);
+
+  return {
+    connected,
+  };
 }

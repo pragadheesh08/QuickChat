@@ -1,2 +1,2 @@
 from . import chat, message
-from .chat import router
+from .router import router

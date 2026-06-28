@@ -138,6 +138,19 @@ async def get_user_from_token(access_token):
         return await get_user_from_id(token_dict["sub"])
 
 
+async def get_current_user_for_ws(tokens: str):
+    if not tokens:
+        raise ValueError("NO TOKEN")
+
+    tokenResponse = TokenResponse.model_validate_json(tokens)
+
+    user = await get_user_from_token(tokenResponse.access_token)
+    if not user:
+        raise ValueError("Invalid User")
+
+    return user
+
+
 async def get_current_user(
     response: Response,
     tokens: str = Cookie(None),
