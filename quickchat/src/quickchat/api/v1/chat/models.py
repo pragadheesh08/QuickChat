@@ -25,8 +25,14 @@ class ConversationResponse(BaseModel):
 
 class MessageResponse(BaseModel):
     id: str
+    type: str
     content: str
     created_at: datetime
     from_uid: str
+    is_read: bool
 
     model_config = ConfigDict(from_attributes=True)
+
+
+class MessageUpdateRequest(BaseModel):
+    content: str | None = None

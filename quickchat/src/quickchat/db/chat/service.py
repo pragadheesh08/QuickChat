@@ -6,11 +6,13 @@ from quickchat.db.chat.conversation import (
     db_delete_conversation_by_id,
     db_edit_conversation_title,
     db_get_conversation_by_from,
+    db_get_conversation_by_id,
 )
 from quickchat.db.chat.message import (
     db_create_message,
     db_delete_message_by_id,
     db_get_messages_from_conversations,
+    db_update_message,
     get_message_by_id,
 )
 
@@ -69,13 +71,13 @@ async def edit_conversation_title(conversationId: str, title: str):
         await db_edit_conversation_title(db, conversationId, title)
 
 
-async def send_message(conversation: Conversation, content):
+async def send_message(conversation: Conversation, content: str, type: str = "CHAT_MESSAGE"):
     async with AsyncSessionLocal() as db:
         return await db_create_message(
             db,
             conversation.id,
             content,
-            conversation.to_user,
+            type,
         )
 
 
@@ -108,3 +110,33 @@ async def delete_message_in_conversation(conversationID: str, messageID: str):
 
         await db_delete_message_by_id(db, messageID)
         return True
+
+
+async def get_conversation_obj(conversationID: str) -> Conversation | None:
+    async with AsyncSessionLocal() as db:
+        return await db_get_conversation_by_id(db, conversationID)
+
+
+async def send_message_to_id(id: str, content: str, type: str = "CHAT_MESSAGE"):
+    async with AsyncSessionLocal() as db:
+        return await db_create_message(
+            db,
+            id,
+            content,
+            type,
+        )
+
+
+async def update_message_by_id(
+    conversationID: str,
+    messageID: str,
+    content: str | None,
+    is_read: bool,
+):
+    async with AsyncSessionLocal() as db:
+        msg = await get_message_by_id(db, messageID)
+        if not msg or msg.cid != conversationID:
+            return False
+        await db_update_message(db, messageID, content, is_read)
+
+    return True

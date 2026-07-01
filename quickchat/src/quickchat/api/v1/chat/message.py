@@ -2,8 +2,13 @@ from fastapi import Depends, HTTPException, status
 
 from quickchat.api.v1.auth import get_current_user
 from quickchat.api.v1.chat.hooks import getHooks
-from quickchat.api.v1.chat.models import MessageCreateRequest, MessageResponse
-from quickchat.db.chat.service import delete_message_in_conversation, get_messages, send_message
+from quickchat.api.v1.chat.models import MessageCreateRequest, MessageResponse, MessageUpdateRequest
+from quickchat.db.chat.service import (
+    delete_message_in_conversation,
+    get_messages,
+    send_message,
+    update_message_by_id,
+)
 
 from .auth import get_validated_conversation
 from .router import router
@@ -30,9 +35,11 @@ async def create_message(
     response = MessageResponse.model_validate(
         {
             "id": msg.id,
+            "type": msg.type,
             "content": msg.content,
             "created_at": msg.time,
             "from_uid": conversation.from_user,
+            "is_read": msg.is_read,
         }
     )
 
@@ -55,7 +62,7 @@ async def list_messages(
 ):
     conversation = await get_validated_conversation(conversation_id, current_user)
 
-    msgs = await get_messages(conversation)
+    msgs = await get_messages(conversation, limit, skip)
 
     if not msgs:
         return []
@@ -64,36 +71,34 @@ async def list_messages(
         MessageResponse.model_validate(
             {
                 "id": msg.id,
+                "type": msg.type,
                 "content": msg.content,
                 "created_at": msg.time,
                 "from_uid": msg.conversation.from_user,
+                "is_read": msg.is_read,
             }
         )
         for msg in msgs
     ]
 
 
-# @router.get(
-#     "/{conversation_id}/messages/{message_id}",
-#     response_model=MessageResponse,
-# )
-# async def get_message(
-#     conversation_id: str,
-#     message_id: str,
-# ):
-#     pass
+@router.put(
+    "/{conversation_id}/messages/{message_id}",
+    response_model=MessageResponse,
+)
+async def update_message(
+    conversation_id: str,
+    message_id: str,
+    payload: MessageUpdateRequest,
+    current_user=Depends(get_current_user),
+):
+    conv = await get_validated_conversation(conversation_id, current_user)
 
+    if conv.from_user != current_user.id:
+        raise HTTPException(status_code=status.HTTP_403_FORBIDDEN)
 
-# @router.put(
-#     "/{conversation_id}/messages/{message_id}",
-#     response_model=MessageResponse,
-# )
-# async def update_message(
-#     conversation_id: str,
-#     message_id: str,
-#     payload: MessageUpdateRequest,
-# ):
-#     pass
+    if not await update_message_by_id(conversation_id, message_id, payload.content, True):
+        raise HTTPException(status_code=status.HTTP_404_NOT_FOUND)
 
 
 @router.delete(

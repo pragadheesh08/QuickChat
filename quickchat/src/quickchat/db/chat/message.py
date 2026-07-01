@@ -1,7 +1,7 @@
 import uuid
 from typing import Sequence
 
-from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, delete, func, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, delete, func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -43,14 +43,10 @@ class Message(Base):
     )
 
 
-async def db_create_message(db: AsyncSession, c_id: str, content: str, to_user: str):
+async def db_create_message(db: AsyncSession, c_id: str, content: str, type: str):
     m_id = str(uuid.uuid4())
 
-    message = Message(
-        id=m_id,
-        cid=c_id,
-        content=content,
-    )
+    message = Message(id=m_id, cid=c_id, content=content, type=type)
 
     db.add(message)
     await db.commit()
@@ -99,3 +95,22 @@ async def db_delete_message_by_id(
 
     await db.execute(stmt)
     await db.commit()
+
+
+async def db_update_message(
+    db: AsyncSession,
+    c_id: str,
+    content: str | None,
+    is_read: bool = False,
+) -> Conversation | None:
+
+    stmt = update(Conversation).where(Conversation.id == c_id)
+
+    if content:
+        stmt = stmt.values(content=content)
+
+    stmt = stmt.values(is_read=is_read).returning(Conversation)
+
+    result = await db.scalar(stmt)
+
+    return result

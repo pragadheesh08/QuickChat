@@ -43,9 +43,16 @@ export async function getChatMessages(chatID: string, skip = 0, limit = 100) {
         console.log("Cannot get msg");
         return;
     }
-
     return response.data.map((message) => (
-        { msg_id: message['id'], msg_content: message['content'], msg_created_at: message['created_at'], msg_from_uid: message['from_uid'], }
+        {
+            msg_id: message['id'],
+            msg_type: message['type'],
+            msg_content: message['content'],
+            msg_created_at: message['created_at'],
+            msg_from_uid: message['from_uid'],
+            msg_is_read: message['is_read'],
+
+        }
     ));
 
 }
