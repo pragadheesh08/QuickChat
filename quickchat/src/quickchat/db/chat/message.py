@@ -1,7 +1,7 @@
 import uuid
 from typing import Sequence
 
-from sqlalchemy import DateTime, ForeignKey, String, Text, delete, func, select
+from sqlalchemy import Boolean, DateTime, ForeignKey, String, Text, delete, func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -21,10 +21,21 @@ class Message(Base):
     )
 
     time: Mapped[DateTime] = mapped_column(DateTime(), server_default=func.now())
+    type: Mapped[str] = mapped_column(
+        String(12),
+        nullable=False,
+        default="CHAT_MESSAGE",
+    )
     content: Mapped[Text] = mapped_column(
         Text(),
         nullable=True,
         default="",
+    )
+
+    is_read: Mapped[bool] = mapped_column(
+        Boolean(),
+        default=False,
+        nullable=False,
     )
 
     conversation: Mapped[Conversation] = relationship(
