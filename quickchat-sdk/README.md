@@ -1,0 +1,1 @@
+Quickchat Client SDK for using quickchat in python
